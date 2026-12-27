@@ -276,7 +276,7 @@
       playSeconds: 10,
       songs: [],
       currentIndex: -1,
-      phase: 'idle', // idle | playing | buzz_open | answering | wrong | revealed
+      phase: 'idle',
       teams: [
         { id: 'team-a', name: '烈焰紅隊', score: 0, members: [] },
         { id: 'team-b', name: '電光藍隊', score: 0, members: [] }
@@ -322,7 +322,6 @@
       }
     };
 
-    // 金鑰讀取與儲存
     const savedGeminiKey = localStorage.getItem('singgame_gemini_key') || '';
     const savedYtKey = localStorage.getItem('singgame_yt_key') || '';
     $('geminiKeyInput').value = savedGeminiKey;
@@ -344,7 +343,6 @@
       showAlert('已儲存 YouTube Data API v3 Key。', 'ok');
     };
 
-    // 題數與秒數切換
     document.querySelectorAll('.q-count-btn').forEach((btn) => {
       btn.onclick = () => {
         state.questionCount = Number(btn.dataset.count);
@@ -360,7 +358,6 @@
       };
     });
 
-    // 支援 AIzaSy 與 AQ. Auth Key 的 Gemini 呼叫器，並回傳實際 HTTP 狀態碼
     async function callGeminiForSongs(apiKey, topic, count) {
       const prompt = `請針對猜歌主題「${topic}」挑選 ${count + 4} 首知名歌曲，嚴格回傳 JSON 陣列（不要 markdown 標記），每筆包含：title, artistZh, artistEn, chorusStartSec, previewOffsetSec。`;
       const body = JSON.stringify({
@@ -368,43 +365,46 @@
         generationConfig: { responseMimeType: 'application/json' }
       });
 
-      const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
-      const attempts = apiKey.startsWith('AQ.')
-        ? [
-            { url: endpoint, headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` } },
-            { url: endpoint, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey } },
-            { url: `${endpoint}?key=${encodeURIComponent(apiKey)}`, headers: { 'Content-Type': 'application/json' } }
-          ]
-        : [
-            { url: `${endpoint}?key=${encodeURIComponent(apiKey)}`, headers: { 'Content-Type': 'application/json' } },
-            { url: endpoint, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey } }
-          ];
+      const models = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
+      const errors = [];
 
-      let lastErr = '';
-      for (const att of attempts) {
-        try {
-          const res = await fetch(att.url, { method: 'POST', headers: att.headers, body });
-          const rawText = await res.text();
-          if (!res.ok) {
-            lastErr = `HTTP ${res.status} - ${rawText.slice(0, 220)}`;
-            continue;
+      for (const model of models) {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+        const attempts = apiKey.startsWith('AQ.')
+          ? [
+              { url: endpoint, headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` } },
+              { url: endpoint, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey } },
+              { url: `${endpoint}?key=${encodeURIComponent(apiKey)}`, headers: { 'Content-Type': 'application/json' } }
+            ]
+          : [
+              { url: `${endpoint}?key=${encodeURIComponent(apiKey)}`, headers: { 'Content-Type': 'application/json' } },
+              { url: endpoint, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey } }
+            ];
+
+        for (const att of attempts) {
+          try {
+            const res = await fetch(att.url, { method: 'POST', headers: att.headers, body });
+            const rawText = await res.text();
+            if (!res.ok) {
+              errors.push(`${model} HTTP ${res.status} - ${rawText.slice(0, 160)}`);
+              continue;
+            }
+            const json = JSON.parse(rawText);
+            const candidateText = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            const cleanJson = candidateText.replace(/```json|```/g, '').trim();
+            const parsed = JSON.parse(cleanJson);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              return { ok: true, songs: parsed, model };
+            }
+            errors.push(`${model} HTTP 200 - 回傳內容非有效歌曲陣列`);
+          } catch (err) {
+            errors.push(`${model} 例外：${err.message}`);
           }
-          const json = JSON.parse(rawText);
-          const candidateText = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-          const cleanJson = candidateText.replace(/```json|```/g, '').trim();
-          const parsed = JSON.parse(cleanJson);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            return { ok: true, songs: parsed };
-          }
-          lastErr = 'HTTP 200 - 回傳內容非有效歌曲陣列';
-        } catch (err) {
-          lastErr = `網路或解析例外：${err.message}`;
         }
       }
-      return { ok: false, error: lastErr };
+      return { ok: false, error: errors.slice(-2).join(' | ') };
     }
 
-    // 方案 A：iTunes 原唱試聽抓取（嚴格排除伴奏/翻唱）
     async function fetchOriginalPreview(song) {
       const blocked = ['karaoke', '伴奏', 'cover', '翻唱', 'instrumental', '演奏', 'piano', '鋼琴', 'music box', 'tribute'];
       const queries = [`${song.title} ${song.artistZh}`, `${song.title} ${song.artistEn}`];
@@ -435,7 +435,7 @@
         const result = await callGeminiForSongs(apiKey, topic, state.questionCount);
         if (result.ok) {
           rawSongs = result.songs.slice(0, state.questionCount);
-          showAlert(`Gemini API 選歌成功（共 ${rawSongs.length} 首）。`, 'ok');
+          showAlert(`Gemini API（${result.model}）選歌成功（共 ${rawSongs.length} 首）。`, 'ok');
         } else {
           rawSongs = FALLBACK_SONGS.slice(0, state.questionCount);
           showAlert(`Gemini API 呼叫失敗（${result.error}），已自動切換內建原唱金曲庫。`, 'error');
@@ -458,7 +458,6 @@
       broadcastState();
     };
 
-    // PeerJS 連線與狀態廣播
     function initHostPeer(code) {
       if (state.peer) state.peer.destroy();
       const peerId = `singgame-host-${code}`;
@@ -664,7 +663,6 @@
       playCurrentSong();
     };
 
-    // 選手端邏輯
     $('btnJoinRoom').onclick = () => {
       const code = $('joinRoomCode').value.trim();
       const name = $('joinPlayerName').value.trim();
@@ -752,7 +750,6 @@
 
     $('btnBackHome').onclick = () => location.reload();
 
-    // 自動帶入 QR Code 房號
     const params = new URLSearchParams(location.search);
     if (params.get('room')) {
       $('joinRoomCode').value = params.get('room');
