@@ -292,6 +292,11 @@
           <span>🔊 測試喇叭音效</span>
         </button>
 
+        <button id="header-reset-btn" onclick="resetSongsAndGame()" class="hidden px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 text-xs font-black items-center gap-1.5 transition">
+          <i class="fa-solid fa-rotate-left"></i>
+          <span>重置歌單與賽局</span>
+        </button>
+
         <div class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-900/90 border border-slate-700 text-xs">
           <i class="fa-solid fa-sliders text-amber-400"></i>
           <input id="master-volume-slider" type="range" min="0" max="100" value="90" oninput="setMasterVolume(this.value)" class="w-16 accent-amber-400 cursor-pointer" />
@@ -430,9 +435,14 @@
               <h3 class="text-xl font-black flex items-center gap-2 gold-text">
                 <i class="fa-solid fa-sliders text-amber-400"></i> 比賽題數、播放秒數 & AI 選歌音源設定
               </h3>
-              <button onclick="toggleApiGuideModal(true)" class="text-xs text-amber-300 hover:text-amber-200 underline font-bold">
-                <i class="fa-regular fa-circle-question mr-1"></i>如何免費取得 API 金鑰？
-              </button>
+              <div class="flex items-center gap-3">
+                <button onclick="resetSongsAndGame()" class="px-3 py-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 text-xs font-black transition">
+                  <i class="fa-solid fa-rotate-left mr-1"></i>重置歌單與賽局
+                </button>
+                <button onclick="toggleApiGuideModal(true)" class="text-xs text-amber-300 hover:text-amber-200 underline font-bold">
+                  <i class="fa-regular fa-circle-question mr-1"></i>如何免費取得 API 金鑰？
+                </button>
+              </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
@@ -493,7 +503,10 @@
                 <label class="text-sm font-black text-purple-200 flex items-center gap-2">
                   <i class="fa-solid fa-compact-disc text-amber-400"></i> 3. 選擇猜歌主題・尋找原唱歌曲與精華段落
                 </label>
-                <span class="text-[11px] text-emerald-300 bg-emerald-500/20 border border-emerald-400/30 px-2.5 py-0.5 rounded-full font-bold">嚴格剔除伴奏/翻唱/假合成音</span>
+                <div class="flex items-center gap-2">
+                  <span id="played-history-badge" class="text-[11px] text-cyan-300 bg-cyan-500/15 border border-cyan-400/30 px-2.5 py-0.5 rounded-full font-bold">已出 0 首不重複</span>
+                  <span class="text-[11px] text-emerald-300 bg-emerald-500/20 border border-emerald-400/30 px-2.5 py-0.5 rounded-full font-bold">嚴格剔除伴奏/翻唱/假合成音</span>
+                </div>
               </div>
 
               <div class="flex flex-wrap gap-1.5 mb-3">
@@ -562,11 +575,16 @@
             </div>
           </div>
 
-          <div class="flex items-center gap-1.5 bg-slate-950/85 p-1.5 rounded-xl border border-slate-800">
-            <span class="text-xs text-slate-300 pl-2 font-bold"><i class="fa-solid fa-clock text-cyan-400 mr-1"></i>播放秒數:</span>
-            <button onclick="changeStageDuration(5)" data-stagedur="5" class="stage-dur-btn px-3 py-1.5 rounded-lg text-xs font-black transition">5秒</button>
-            <button onclick="changeStageDuration(10)" data-stagedur="10" class="stage-dur-btn px-3 py-1.5 rounded-lg text-xs font-black transition">10秒</button>
-            <button onclick="changeStageDuration(15)" data-stagedur="15" class="stage-dur-btn px-3 py-1.5 rounded-lg text-xs font-black transition">15秒</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1.5 bg-slate-950/85 p-1.5 rounded-xl border border-slate-800">
+              <span class="text-xs text-slate-300 pl-2 font-bold"><i class="fa-solid fa-clock text-cyan-400 mr-1"></i>播放秒數:</span>
+              <button onclick="changeStageDuration(5)" data-stagedur="5" class="stage-dur-btn px-3 py-1.5 rounded-lg text-xs font-black transition">5秒</button>
+              <button onclick="changeStageDuration(10)" data-stagedur="10" class="stage-dur-btn px-3 py-1.5 rounded-lg text-xs font-black transition">10秒</button>
+              <button onclick="changeStageDuration(15)" data-stagedur="15" class="stage-dur-btn px-3 py-1.5 rounded-lg text-xs font-black transition">15秒</button>
+            </div>
+            <button onclick="resetSongsAndGame()" class="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 text-xs font-black transition">
+              <i class="fa-solid fa-rotate-left mr-1"></i>重置歌單與賽局
+            </button>
           </div>
         </div>
 
@@ -708,7 +726,10 @@
 
           <div class="flex flex-wrap justify-center gap-4">
             <button onclick="resetToLobbyForRematch()" class="px-8 py-4 rounded-2xl bg-gradient-to-r from-amber-400 via-rose-500 to-purple-600 hover:brightness-110 text-white font-black text-lg shadow-xl flex items-center gap-2 transition">
-              <i class="fa-solid fa-rotate-right"></i> 再玩一局（重新設定題數與歌單）
+              <i class="fa-solid fa-rotate-right"></i> 再玩一局（保留不重複歌單）
+            </button>
+            <button onclick="resetSongsAndGame()" class="px-6 py-4 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-amber-400/50 text-amber-200 font-black text-base flex items-center gap-2 transition">
+              <i class="fa-solid fa-trash-can-arrow-up"></i> 重置歌單與賽局
             </button>
           </div>
         </div>
@@ -1020,6 +1041,8 @@
     let latestSyncedView = null;
     let localPlayerName = "";
     let verifiedPlaylist = [];
+    // 記錄已出過/唱過的歌曲 key，避免下一輪建立歌單時重複
+    let playedSongHistory = new Set();
 
     let selectedRounds = 5;
     let selectedDuration = 10;
@@ -1043,6 +1066,17 @@
     let lastEventSignature = "";
     let activeSimVirtualUid = "";
 
+    function getSongDedupKey(song) {
+      return normalizeCompareText(song?.title || "") + "_" + normalizeCompareText(song?.artistZh || song?.artist || "");
+    }
+
+    function updatePlayedHistoryBadge() {
+      const badge = document.getElementById("played-history-badge");
+      if (badge) {
+        badge.textContent = `已出 ${playedSongHistory.size} 首不重複`;
+      }
+    }
+
     function initSavedKeysAndUrlParams() {
       try {
         const savedGem = localStorage.getItem(LS_GEMINI_KEY);
@@ -1061,6 +1095,7 @@
       } catch (_) {}
 
       refreshGeminiKeyBadge();
+      updatePlayedHistoryBadge();
       if (youtubeApiKeyVerified) {
         updateYtKeyStatusUI("active", "✅ 已載入儲存之 YouTube 金鑰");
       }
@@ -1491,6 +1526,10 @@
       document.getElementById("view-host").classList.add("flex");
       document.getElementById("leave-room-btn").classList.remove("hidden");
 
+      const resetBtn = document.getElementById("header-reset-btn");
+      resetBtn.classList.remove("hidden");
+      resetBtn.classList.add("flex");
+
       const simBtn = document.getElementById("sim-drawer-toggle-btn");
       simBtn.classList.remove("hidden");
       simBtn.classList.add("flex");
@@ -1648,6 +1687,8 @@
       document.getElementById("net-status-pill").classList.add("hidden");
       document.getElementById("net-status-pill").classList.remove("flex");
       document.getElementById("leave-room-btn").classList.add("hidden");
+      document.getElementById("header-reset-btn").classList.add("hidden");
+      document.getElementById("header-reset-btn").classList.remove("flex");
       document.getElementById("sim-drawer-toggle-btn").classList.add("hidden");
       document.getElementById("sim-mobile-drawer").classList.add("hidden");
       document.getElementById("view-landing").classList.remove("hidden");
@@ -1905,7 +1946,8 @@
       };
     }
 
-    async function buildVerifiedTournamentPlaylist(candidatesList, targetCount, themeText = "") {
+    async function buildVerifiedTournamentPlaylist(candidatesList, targetCount, themeText = "", options = {}) {
+      const ignorePlayedHistory = Boolean(options.ignorePlayedHistory);
       const wrap = document.getElementById("verify-progress-wrap");
       const labelEl = document.getElementById("verify-progress-label");
       const pctEl = document.getElementById("verify-progress-pct");
@@ -1919,20 +1961,32 @@
       const shuffledBackup = [...VERIFIED_CANDIDATE_POOL].sort(() => Math.random() - 0.5);
       const combinedPool = [...candidatesList, ...shuffledBackup];
 
-      for (let i = 0; i < combinedPool.length; i++) {
-        if (accepted.length >= targetCount) break;
-        const cand = combinedPool[i];
-        const dedupKey = normalizeCompareText(cand.title) + "_" + normalizeCompareText(cand.artistZh || cand.artist);
-        if (!cand.title || seenKeys.has(dedupKey)) continue;
-        seenKeys.add(dedupKey);
+      const collectFromPool = async (pool, allowHistory) => {
+        for (let i = 0; i < pool.length; i++) {
+          if (accepted.length >= targetCount) break;
+          const cand = pool[i];
+          const dedupKey = getSongDedupKey(cand);
+          if (!cand.title || seenKeys.has(dedupKey)) continue;
+          if (!allowHistory && playedSongHistory.has(dedupKey)) continue;
+          seenKeys.add(dedupKey);
 
-        const pct = Math.min(96, Math.round((accepted.length / targetCount) * 100));
-        if (labelEl) labelEl.textContent = `正在嚴格驗證原唱音源 (${accepted.length}/${targetCount})：《${cand.title}》...`;
-        if (pctEl) pctEl.textContent = `${pct}%`;
-        if (barEl) barEl.style.width = `${pct}%`;
+          const pct = Math.min(96, Math.round((accepted.length / targetCount) * 100));
+          if (labelEl) labelEl.textContent = `正在嚴格驗證原唱音源 (${accepted.length}/${targetCount})：《${cand.title}》...`;
+          if (pctEl) pctEl.textContent = `${pct}%`;
+          if (barEl) barEl.style.width = `${pct}%`;
 
-        const verifiedSong = await verifyCandidateSongDualEngine(cand, themeText);
-        if (verifiedSong) accepted.push(verifiedSong);
+          const verifiedSong = await verifyCandidateSongDualEngine(cand, themeText);
+          if (verifiedSong) accepted.push(verifiedSong);
+        }
+      };
+
+      await collectFromPool(combinedPool, ignorePlayedHistory);
+
+      // 若排除已出歌單後仍不足題數，自動放寬已出紀錄補齊，避免卡關
+      let usedHistoryFallback = false;
+      if (accepted.length < targetCount && !ignorePlayedHistory) {
+        usedHistoryFallback = true;
+        await collectFromPool(combinedPool, true);
       }
 
       if (labelEl) labelEl.textContent = `✅ 完成！已成功驗證 ${accepted.length} 首 100% 真實原唱歌曲！`;
@@ -1950,10 +2004,13 @@
         badge.className = "px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold";
       }
 
+      if (usedHistoryFallback) {
+        showToast("已出過的曲庫接近用完，已自動補齊部分歷史曲目；可點「重置歌單與賽局」清空紀錄。", "info");
+      }
+
       return accepted;
     }
 
-    // 支援 AIzaSy 與 AQ. Auth Key 的 Gemini 呼叫器，並回傳實際 HTTP 狀態碼與模型名稱
     async function callGeminiApi(payload, activeKey, maxRetries = 1) {
       const modelsToTry = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash"];
       const errors = [];
@@ -2016,12 +2073,13 @@
       const activeGemKey = getActiveGeminiKey();
 
       btn.disabled = true;
-      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> 正在準備候選曲並嚴格驗證原唱...`;
+      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> 正在排除上一輪曲目並驗證原唱...`;
       badge.textContent = "正在驗證真實原唱音源...";
       badge.className = "px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-bold";
 
       try {
         const targetCount = Math.max(selectedRounds, 6);
+        const recentTitles = Array.from(playedSongHistory).slice(-30).join("、");
 
         if (!activeGemKey) {
           const keywords = theme.split(/[\s,、()（）]+/).filter(Boolean);
@@ -2029,7 +2087,10 @@
             keywords.some(kw => s.artistZh.includes(kw) || s.title.includes(kw) || s.artistEn.toLowerCase().includes(kw.toLowerCase()))
           );
           const restPool = VERIFIED_CANDIDATE_POOL.filter(s => !matchedPool.includes(s)).sort(() => Math.random() - 0.5);
-          const built = await buildVerifiedTournamentPlaylist([...matchedPool.sort(() => Math.random() - 0.5), ...restPool], Math.max(targetCount, 8), theme);
+          const freshPool = [...matchedPool.sort(() => Math.random() - 0.5), ...restPool].filter(s => !playedSongHistory.has(getSongDedupKey(s)));
+          const seedList = freshPool.length >= targetCount ? freshPool : [...freshPool, ...restPool];
+
+          const built = await buildVerifiedTournamentPlaylist(seedList, Math.max(targetCount, 8), theme);
           if (built.length > 0) {
             verifiedPlaylist = built;
             if (gameState) {
@@ -2038,13 +2099,14 @@
               broadcastState();
             }
             renderSpoilerDrawer();
-            showToast(`🎵 已從內建精選金曲庫隨機抽出並驗證 ${verifiedPlaylist.length} 首真實原唱！`, "success");
+            showToast(`🎵 已排除已出曲目並驗證 ${verifiedPlaylist.length} 首新原唱！`, "success");
           }
           return;
         }
 
         const candidateCount = Math.min(30, targetCount + 8);
         const systemPrompt = `你是一位專業的電視歌唱猜歌大賽音樂總監。請根據使用者指定的主題挑選耳熟能詳、在 Apple Music / iTunes 與 YouTube 皆有正式發行的知名原唱金曲。
+${recentTitles ? `注意：以下曲目已於先前輪次出現過，請務必避開、不要重複：${recentTitles}。` : ""}
 請務必為每首歌提供完整的「中文歌手名 (artistZh)」與「國際曲庫英文/拼音藝名 (artistEn)」。
 欄位說明：
 - title: 官方標準歌名（不含括號附註）
@@ -2092,11 +2154,14 @@
             broadcastState();
           }
           renderSpoilerDrawer();
-          showToast(`🎉 Gemini AI 選歌與原唱驗證完成！共備妥 ${verifiedPlaylist.length} 首真實原唱金曲！`, "success");
+          showToast(`🎉 Gemini AI 已避開上一輪曲目並驗證 ${verifiedPlaylist.length} 首新原唱！`, "success");
         }
       } catch (err) {
+        const freshFallback = [...VERIFIED_CANDIDATE_POOL]
+          .filter(s => !playedSongHistory.has(getSongDedupKey(s)))
+          .sort(() => Math.random() - 0.5);
         const fallbackBuilt = await buildVerifiedTournamentPlaylist(
-          [...VERIFIED_CANDIDATE_POOL].sort(() => Math.random() - 0.5),
+          freshFallback.length ? freshFallback : [...VERIFIED_CANDIDATE_POOL].sort(() => Math.random() - 0.5),
           Math.max(selectedRounds, 8),
           theme
         );
@@ -2120,7 +2185,7 @@
         .replace(/台/g, "臺").replace(/裡/g, "裏").replace(/妳/g, "你").replace(/説/g, "說")
         .replace(/爱/g, "愛").replace(/恋/g, "戀").replace(/风/g, "風").replace(/气/g, "氣")
         .replace(/发/g, "發").replace(/后/g, "後").replace(/为/g, "為").replace(/谁/g, "誰")
-        .replace(/见/g, "見").replace(/想见你/g, "想見你");
+        .replace(/見/g, "見").replace(/想见你/g, "想見你");
     }
 
     async function verifySongGuessSmart(userGuess, songObj) {
@@ -2669,23 +2734,42 @@
 
       const btn = document.getElementById("btn-start-match");
       btn.disabled = true;
-      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> 正在確認原唱曲庫並開啟舞台...`;
+      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> 正在確認不重複原唱曲庫並開啟舞台...`;
 
       try {
         const themeTitle = document.getElementById("gemini-theme-input").value.trim() || gameState.themeTitle;
 
-        if (verifiedPlaylist.length < selectedRounds) {
+        // 先把目前歌單裡已出過的歌剔除，確保本輪不重複
+        let activeCandidates = verifiedPlaylist.filter(s => !playedSongHistory.has(getSongDedupKey(s)));
+
+        if (activeCandidates.length < selectedRounds) {
           const shuffled = [...VERIFIED_CANDIDATE_POOL].sort(() => Math.random() - 0.5);
           const extra = await buildVerifiedTournamentPlaylist(shuffled, selectedRounds, themeTitle);
           for (const s of extra) {
-            if (verifiedPlaylist.length >= selectedRounds) break;
-            if (!verifiedPlaylist.some(v => normalizeCompareText(v.title) === normalizeCompareText(s.title))) verifiedPlaylist.push(s);
+            if (activeCandidates.length >= selectedRounds) break;
+            const key = getSongDedupKey(s);
+            if (!activeCandidates.some(v => getSongDedupKey(v) === key) && !playedSongHistory.has(key)) {
+              activeCandidates.push(s);
+            }
+          }
+          if (activeCandidates.length < selectedRounds) {
+            for (const s of extra) {
+              if (activeCandidates.length >= selectedRounds) break;
+              if (!activeCandidates.some(v => getSongDedupKey(v) === getSongDedupKey(s))) {
+                activeCandidates.push(s);
+              }
+            }
           }
         }
 
-        if (verifiedPlaylist.length === 0) { showToast("無法連線至音樂曲庫，請檢查網路連線後重試", "error"); return; }
+        if (activeCandidates.length === 0) { showToast("無法連線至音樂曲庫，請檢查網路連線後重試", "error"); return; }
 
-        const finalRounds = Math.min(selectedRounds, verifiedPlaylist.length);
+        const chosenPlaylist = activeCandidates.slice(0, selectedRounds);
+        verifiedPlaylist = chosenPlaylist;
+        chosenPlaylist.forEach(s => playedSongHistory.add(getSongDedupKey(s)));
+        updatePlayedHistoryBadge();
+
+        const finalRounds = chosenPlaylist.length;
         gameState.teams = gameState.teams.map(t => ({ ...t, score: 0 }));
         Object.keys(gameState.players).forEach(uid => { gameState.players[uid].personalScore = 0; });
 
@@ -2696,7 +2780,7 @@
         gameState.themeTitle = themeTitle;
         gameState.totalRounds = finalRounds;
         gameState.playDuration = selectedDuration;
-        gameState.playlist = verifiedPlaylist.slice(0, finalRounds);
+        gameState.playlist = chosenPlaylist;
         gameState.roundHistory = [];
         gameState.currentRound = 0;
         gameState.roundState = "ready";
@@ -2712,6 +2796,45 @@
         btn.disabled = false;
         btn.innerHTML = `<i class="fa-solid fa-fire-flame-curved text-amber-200"></i> 正式登上歌唱大賽主舞台（開始比賽！）`;
       }
+    };
+
+    // 一鍵重置：清空已出歌紀錄、停止音樂、分數與題號歸零並回到設定室（方便換一批人重新開始）
+    window.resetSongsAndGame = function () {
+      if (currentRole !== "host" || !gameState) return;
+      showConfirmModal(
+        "重置歌單與賽局",
+        "確定要清除「已出歌紀錄」、將所有隊伍分數歸零，並讓歌曲與比賽重新開始嗎？",
+        async () => {
+          stopAllStageAudio();
+          clearAnswerCountdown();
+          setBlindShieldClosed(true);
+
+          playedSongHistory.clear();
+          updatePlayedHistoryBadge();
+
+          document.getElementById("audio-progress-bar").style.width = "0%";
+          document.getElementById("audio-timer-text").textContent = `0.0s / ${selectedDuration}.0s`;
+
+          gameState.status = "setup";
+          gameState.teams = gameState.teams.map(t => ({ ...t, score: 0 }));
+          Object.keys(gameState.players).forEach(uid => { gameState.players[uid].personalScore = 0; });
+          gameState.roundHistory = [];
+          gameState.currentRound = 0;
+          gameState.roundState = "ready";
+          gameState.currentBuzzer = null;
+          gameState.lockedTeams = [];
+          gameState.failedPlayers = [];
+          gameState.wrongAttempts = [];
+          gameState.lastResult = null;
+
+          const shuffledSeeds = [...VERIFIED_CANDIDATE_POOL].sort(() => Math.random() - 0.5);
+          verifiedPlaylist = await buildVerifiedTournamentPlaylist(shuffledSeeds, Math.max(selectedRounds, 8), gameState.themeTitle);
+          gameState.playlist = verifiedPlaylist;
+          renderSpoilerDrawer();
+          broadcastState();
+          showToast("🔄 已重置歌單紀錄與分數，可重新開始下一場比賽！", "success");
+        }
+      );
     };
 
     window.hostOpenBuzzerNow = function () {
@@ -2885,12 +3008,14 @@
       broadcastState();
     };
 
-    window.resetToLobbyForRematch = function () {
+    // 再玩一局：保留已出歌紀錄（不重複），分數歸零並回到設定室
+    window.resetToLobbyForRematch = async function () {
       if (!gameState) return;
       stopAllStageAudio();
       setBlindShieldClosed(true);
       gameState.status = "setup";
       gameState.teams = gameState.teams.map(t => ({ ...t, score: 0 }));
+      Object.keys(gameState.players).forEach(uid => { gameState.players[uid].personalScore = 0; });
       gameState.roundHistory = [];
       gameState.currentRound = 0;
       gameState.roundState = "ready";
@@ -2899,7 +3024,19 @@
       gameState.failedPlayers = [];
       gameState.wrongAttempts = [];
       gameState.lastResult = null;
+
+      const freshSeeds = [...VERIFIED_CANDIDATE_POOL]
+        .filter(s => !playedSongHistory.has(getSongDedupKey(s)))
+        .sort(() => Math.random() - 0.5);
+      verifiedPlaylist = await buildVerifiedTournamentPlaylist(
+        freshSeeds.length ? freshSeeds : [...VERIFIED_CANDIDATE_POOL].sort(() => Math.random() - 0.5),
+        Math.max(selectedRounds, 8),
+        gameState.themeTitle
+      );
+      gameState.playlist = verifiedPlaylist;
+      renderSpoilerDrawer();
       broadcastState();
+      showToast("已為您準備下一輪不重複歌單！", "info");
     };
 
     window.openQuickReplaceModal = function () {
@@ -2951,6 +3088,8 @@
         else if (mode === "direct" && finalSong.previewUrl) finalSong.sourceMode = "direct";
         gameState.playlist[gameState.currentRound || 0] = finalSong;
         verifiedPlaylist = [...gameState.playlist];
+        playedSongHistory.add(getSongDedupKey(finalSong));
+        updatePlayedHistoryBadge();
         broadcastState();
         closeQuickReplaceModal();
         showToast(`✅ 已成功驗證並套用《${title}》真實原唱音源！`, "success");
@@ -2963,19 +3102,23 @@
     window.swapWithBackupSong = async function () {
       if (!gameState) return;
       const usedTitles = new Set((gameState.playlist || []).map(s => normalizeCompareText(s.title)));
-      const candidates = VERIFIED_CANDIDATE_POOL.filter(s => !usedTitles.has(normalizeCompareText(s.title))).sort(() => Math.random() - 0.5);
+      const candidates = VERIFIED_CANDIDATE_POOL
+        .filter(s => !usedTitles.has(normalizeCompareText(s.title)) && !playedSongHistory.has(getSongDedupKey(s)))
+        .sort(() => Math.random() - 0.5);
       for (const seed of candidates) {
         const verified = await verifyCandidateSongDualEngine(seed);
         if (verified) {
           gameState.playlist[gameState.currentRound || 0] = verified;
           verifiedPlaylist = [...gameState.playlist];
+          playedSongHistory.add(getSongDedupKey(verified));
+          updatePlayedHistoryBadge();
           broadcastState();
           closeQuickReplaceModal();
-          showToast("已換上一首通過嚴格原唱驗證的熱門金曲！", "success");
+          showToast("已換上一首未出過且通過原唱驗證的熱門金曲！", "success");
           return;
         }
       }
-      showToast("預備曲庫已全數使用完畢", "info");
+      showToast("預備曲庫已全數使用完畢，可點「重置歌單與賽局」清空紀錄", "info");
     };
 
     window.toggleSimMobileDrawer = function (forceOpen) {
