@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>星光金曲猜歌爭霸戰 - 跨手機即時連線版</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -129,10 +129,20 @@
       to { transform: rotate(360deg); }
     }
 
+    /* iPhone / Android 搶答區防縮放、防長按選取與防連點 */
+    .touch-lock-zone,
+    .buzzer-btn {
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
     .buzzer-btn {
       background: radial-gradient(circle at 35% 30%, #fb7185 0%, #e11d48 55%, #9f1239 100%);
       box-shadow: 0 12px 0 #881337, 0 20px 45px rgba(244, 63, 94, 0.75);
-      transition: all 0.1s ease;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
     }
 
     .buzzer-btn:active:not(:disabled) {
@@ -736,7 +746,7 @@
       </section>
     </main>
 
-    <main id="view-player" class="hidden flex-1 flex-col p-4 max-w-md w-full mx-auto justify-between gap-4">
+    <main id="view-player" class="hidden flex-1 flex-col p-4 max-w-md w-full mx-auto justify-between gap-4 touch-lock-zone">
       <div class="stage-card rounded-2xl p-4 flex items-center justify-between">
         <div>
           <div class="text-xs text-slate-400">參賽選手</div>
@@ -778,13 +788,13 @@
         </div>
       </section>
 
-      <section id="player-controller-section" class="hidden flex-1 flex-col justify-between gap-3">
+      <section id="player-controller-section" class="hidden flex-1 flex-col justify-between gap-3 touch-lock-zone">
         <div class="stage-card rounded-2xl px-4 py-3 flex items-center justify-between text-sm">
           <span class="font-digital font-black text-amber-300">ROUND <span id="p-round-num">1</span> / <span id="p-total-rounds">5</span></span>
           <span class="text-xs font-bold text-cyan-300">我隊累積答對：<strong id="p-my-team-score" class="text-base font-digital text-white">0</strong> 題</span>
         </div>
 
-        <div class="stage-card rounded-3xl p-6 flex-1 flex flex-col items-center justify-center text-center relative">
+        <div class="stage-card rounded-3xl p-6 flex-1 flex flex-col items-center justify-center text-center relative touch-lock-zone">
           <div id="p-state-listening" class="hidden flex-col items-center">
             <div class="w-24 h-24 rounded-full bg-amber-400/15 border-2 border-amber-400/50 flex items-center justify-center text-4xl text-amber-300 mb-4 animate-pulse">
               <i class="fa-solid fa-headphones-simple"></i>
@@ -793,7 +803,7 @@
             <p class="text-sm text-slate-300">音樂播放完畢瞬間，下方巨型搶答按鈕將立即亮起解鎖！</p>
           </div>
 
-          <div id="p-state-buzzer" class="hidden flex-col items-center w-full">
+          <div id="p-state-buzzer" class="hidden flex-col items-center w-full touch-lock-zone">
             <div id="p-rebuzz-alert" class="hidden mb-4 px-4 py-2 rounded-xl bg-rose-500/20 border border-rose-400/60 text-rose-200 text-xs font-bold">
               🔥 前一隊答錯了！現在開放其他隊伍按鈴補答！
             </div>
@@ -857,7 +867,7 @@
     </main>
   </div>
 
-  <aside id="sim-mobile-drawer" class="fixed bottom-4 right-4 z-40 hidden w-80 sm:w-96 stage-card rounded-3xl border-2 border-cyan-400/70 neon-blue-glow p-4 shadow-2xl">
+  <aside id="sim-mobile-drawer" class="fixed bottom-4 right-4 z-40 hidden w-80 sm:w-96 stage-card rounded-3xl border-2 border-cyan-400/70 neon-blue-glow p-4 shadow-2xl touch-lock-zone">
     <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-800">
       <div class="flex items-center gap-2">
         <i class="fa-solid fa-mobile-screen-button text-cyan-400"></i>
@@ -873,7 +883,7 @@
       <select id="sim-player-select" onchange="onSimPlayerChange()" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-cyan-200 focus:outline-none"></select>
     </div>
 
-    <div id="sim-mobile-body" class="p-3.5 rounded-2xl bg-slate-950/90 border border-slate-800 text-center"></div>
+    <div id="sim-mobile-body" class="p-3.5 rounded-2xl bg-slate-950/90 border border-slate-800 text-center touch-lock-zone"></div>
   </aside>
 
   <div id="replace-yt-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
@@ -1041,7 +1051,13 @@
     let latestSyncedView = null;
     let localPlayerName = "";
     let verifiedPlaylist = [];
+    // 記錄已出過/唱過的歌曲 key，避免下一輪建立歌單時重複
     let playedSongHistory = new Set();
+
+    // 搶答防抖與安全恢復狀態
+    let lastBuzzSentAt = 0;
+    let buzzRecoveryTimer = null;
+    let lastBuzzNonce = "";
 
     let selectedRounds = 5;
     let selectedDuration = 10;
@@ -1065,13 +1081,22 @@
     let lastEventSignature = "";
     let activeSimVirtualUid = "";
 
+    function clearBuzzRecoveryTimer() {
+      if (buzzRecoveryTimer) {
+        clearTimeout(buzzRecoveryTimer);
+        buzzRecoveryTimer = null;
+      }
+    }
+
     function getSongDedupKey(song) {
       return normalizeCompareText(song?.title || "") + "_" + normalizeCompareText(song?.artistZh || song?.artist || "");
     }
 
     function updatePlayedHistoryBadge() {
       const badge = document.getElementById("played-history-badge");
-      if (badge) badge.textContent = `已出 ${playedSongHistory.size} 首不重複`;
+      if (badge) {
+        badge.textContent = `已出 ${playedSongHistory.size} 首不重複`;
+      }
     }
 
     function initSavedKeysAndUrlParams() {
@@ -1093,7 +1118,24 @@
 
       refreshGeminiKeyBadge();
       updatePlayedHistoryBadge();
-      if (youtubeApiKeyVerified) updateYtKeyStatusUI("active", "✅ 已載入儲存之 YouTube 金鑰");
+      if (youtubeApiKeyVerified) {
+        updateYtKeyStatusUI("active", "✅ 已載入儲存之 YouTube 金鑰");
+      }
+
+      // iPhone 搶答區阻擋雙指縮放與雙擊放大
+      document.addEventListener("gesturestart", (e) => {
+        if (currentRole === "player") e.preventDefault();
+      }, { passive: false });
+      document.addEventListener("dblclick", (e) => {
+        if (e.target?.closest(".touch-lock-zone") || e.target?.closest(".buzzer-btn")) e.preventDefault();
+      }, { passive: false });
+
+      const buzzBtn = document.getElementById("player-big-buzzer-btn");
+      if (buzzBtn) {
+        buzzBtn.addEventListener("touchstart", (e) => {
+          e.preventDefault();
+        }, { passive: false });
+      }
 
       const params = new URLSearchParams(window.location.search);
       const urlRoom = (params.get("room") || "").trim().toUpperCase();
@@ -1128,7 +1170,10 @@
     window.saveGeminiApiKeyFromInput = function (customInputId = "gemini-api-key-input") {
       const el = document.getElementById(customInputId);
       const val = (el ? el.value : "").trim();
-      if (!val) { showToast("請先貼上 Gemini API Key", "error"); return; }
+      if (!val) {
+        showToast("請先貼上 Gemini API Key", "error");
+        return;
+      }
       userGeminiApiKey = val;
       try { localStorage.setItem(LS_GEMINI_KEY, val); } catch (_) {}
       const mainIn = document.getElementById("gemini-api-key-input");
@@ -1159,7 +1204,9 @@
     async function ensureToneReady() {
       if (typeof Tone === "undefined") return false;
       try {
-        if (Tone.context.state !== "running") await Tone.start();
+        if (Tone.context.state !== "running") {
+          await Tone.start();
+        }
         if (!polyUiSynth) {
           polyUiSynth = new Tone.PolySynth(Tone.Synth, {
             oscillator: { type: "triangle" },
@@ -1177,6 +1224,7 @@
       if (masterVolume <= 0.01) return;
       const ok = await ensureToneReady();
       if (!ok || !polyUiSynth) return;
+
       const now = Tone.now();
       try {
         if (type === "test") {
@@ -1207,11 +1255,19 @@
     window.testSpeakerAndUnlock = async function () {
       await ensureToneReady();
       playStageSFX("test");
+
       const audioEl = document.getElementById("mainAudioPlayer");
       if (audioEl && !isSnippetPlaying) {
         audioEl.volume = masterVolume;
-        if (!audioEl.src) audioEl.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
-        audioEl.play().then(() => { if (audioEl.src.startsWith("data:audio/wav")) audioEl.pause(); }).catch(() => {});
+        if (!audioEl.src) {
+          audioEl.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+        }
+        const p = audioEl.play();
+        if (p !== undefined) {
+          p.then(() => {
+            if (audioEl.src.startsWith("data:audio/wav")) audioEl.pause();
+          }).catch(() => {});
+        }
       }
       showToast("🔊 舞台音響測試正常！瀏覽器播放權限已解鎖！", "success");
     };
@@ -1220,7 +1276,9 @@
       masterVolume = Math.max(0, Math.min(1, Number(val) / 100));
       const audioEl = document.getElementById("mainAudioPlayer");
       if (audioEl) audioEl.volume = masterVolume;
-      if (polyUiSynth && typeof Tone !== "undefined") polyUiSynth.volume.value = masterVolume <= 0.02 ? -60 : Tone.gainToDb(masterVolume * 0.45);
+      if (polyUiSynth && typeof Tone !== "undefined") {
+        polyUiSynth.volume.value = masterVolume <= 0.02 ? -60 : Tone.gainToDb(masterVolume * 0.45);
+      }
       if (ytReady && ytPlayer && typeof ytPlayer.setVolume === "function") {
         try { ytPlayer.setVolume(Math.round(masterVolume * 100)); } catch (_) {}
       }
@@ -1230,6 +1288,7 @@
       const curIdx = Number(fullState.currentRound) || 0;
       const curSong = fullState.playlist?.[curIdx];
       const isRevealed = fullState.roundState === "revealed" || fullState.status === "finished";
+
       return {
         roomCode: fullState.roomCode,
         status: fullState.status,
@@ -1260,8 +1319,11 @@
       const dot = document.getElementById("net-status-dot");
       const txt = document.getElementById("net-status-text");
       if (!pill || !dot || !txt) return;
-      pill.classList.remove("hidden"); pill.classList.add("flex");
+
+      pill.classList.remove("hidden");
+      pill.classList.add("flex");
       txt.textContent = text;
+
       if (statusType === "green") {
         pill.className = "flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/50 text-xs font-bold text-emerald-200";
         dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shadow shadow-emerald-400";
@@ -1279,45 +1341,81 @@
       const qrBox = document.getElementById("host-qrcode-box");
       const urlPreview = document.getElementById("lobby-join-url-preview");
       if (urlPreview) urlPreview.textContent = joinUrl;
+
       if (!qrBox) return;
       qrBox.innerHTML = "";
       if (typeof QRCode !== "undefined") {
-        new QRCode(qrBox, { text: joinUrl, width: 136, height: 136, colorDark: "#000000", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.M });
+        new QRCode(qrBox, {
+          text: joinUrl,
+          width: 136,
+          height: 136,
+          colorDark: "#000000",
+          colorLight: "#ffffff",
+          correctLevel: QRCode.CorrectLevel.M
+        });
       } else {
         qrBox.innerHTML = `<div class="text-black font-bold text-xs p-4">房號 ${roomCode}</div>`;
       }
     }
 
     function setupBroadcastChannel(roomCode) {
-      if (localBC) { try { localBC.close(); } catch (_) {} }
+      if (localBC) {
+        try { localBC.close(); } catch (_) {}
+      }
       if (typeof BroadcastChannel === "undefined") return;
       localBC = new BroadcastChannel(`singgame_room_${roomCode}`);
       localBC.onmessage = (ev) => {
         const msg = ev.data;
         if (!msg || !msg.type) return;
-        if (currentRole === "host" && msg.type === "PLAYER_ACTION") handleIncomingPlayerAction(msg.payload);
-        else if (currentRole === "player" && msg.type === "STATE_SYNC") handleIncomingStateSync(msg.state);
+        if (currentRole === "host" && msg.type === "PLAYER_ACTION") {
+          handleIncomingPlayerAction(msg.payload);
+        } else if (currentRole === "player" && msg.type === "STATE_SYNC") {
+          handleIncomingStateSync(msg.state);
+        }
       };
     }
 
     function broadcastState() {
       if (currentRole !== "host" || !gameState) return;
       gameState.updatedAt = Date.now();
-      const publicPacket = { type: "STATE_SYNC", state: buildPublicStateForPlayers(gameState) };
+
+      const publicPacket = {
+        type: "STATE_SYNC",
+        state: buildPublicStateForPlayers(gameState)
+      };
+
       hostConnections.forEach((conn, peerId) => {
-        if (conn && conn.open) { try { conn.send(publicPacket); } catch (_) {} }
-        else hostConnections.delete(peerId);
+        if (conn && conn.open) {
+          try { conn.send(publicPacket); } catch (_) {}
+        } else {
+          hostConnections.delete(peerId);
+        }
       });
-      if (localBC) { try { localBC.postMessage(publicPacket); } catch (_) {} }
+
+      if (localBC) {
+        try { localBC.postMessage(publicPacket); } catch (_) {}
+      }
+
       handleIncomingStateSync(gameState);
     }
 
     function startHostPeerServer(roomCode, retryCount = 0) {
-      if (typeof Peer === "undefined") { updateHeaderNetPill("amber", `同機模式 (房號: ${roomCode})`); return; }
-      if (peerInstance) { try { peerInstance.destroy(); } catch (_) {} }
+      if (typeof Peer === "undefined") {
+        updateHeaderNetPill("amber", `同機模式 (房號: ${roomCode})`);
+        return;
+      }
+
+      if (peerInstance) {
+        try { peerInstance.destroy(); } catch (_) {}
+      }
+
       const peerId = `singgame-host-${roomCode}`;
       const lobbyBadge = document.getElementById("lobby-peer-badge");
-      peerInstance = new Peer(peerId, { config: PEER_ICE_CONFIG, debug: 1 });
+
+      peerInstance = new Peer(peerId, {
+        config: PEER_ICE_CONFIG,
+        debug: 1
+      });
 
       peerInstance.on("open", () => {
         updateHeaderNetPill("green", `🟢 跨手機連線就緒 (房號: ${roomCode})`);
@@ -1330,14 +1428,30 @@
       peerInstance.on("connection", (conn) => {
         conn.on("open", () => {
           hostConnections.set(conn.peer, conn);
-          if (gameState) conn.send({ type: "STATE_SYNC", state: buildPublicStateForPlayers(gameState) });
+          if (gameState) {
+            conn.send({
+              type: "STATE_SYNC",
+              state: buildPublicStateForPlayers(gameState)
+            });
+          }
         });
-        conn.on("data", (data) => { if (data && data.type === "PLAYER_ACTION") handleIncomingPlayerAction(data.payload, conn); });
+
+        conn.on("data", (data) => {
+          if (data && data.type === "PLAYER_ACTION") {
+            handleIncomingPlayerAction(data.payload, conn);
+          }
+        });
+
         conn.on("close", () => hostConnections.delete(conn.peer));
         conn.on("error", () => hostConnections.delete(conn.peer));
       });
 
-      peerInstance.on("disconnected", () => { if (peerInstance && !peerInstance.destroyed) { try { peerInstance.reconnect(); } catch (_) {} } });
+      peerInstance.on("disconnected", () => {
+        if (peerInstance && !peerInstance.destroyed) {
+          try { peerInstance.reconnect(); } catch (_) {}
+        }
+      });
+
       peerInstance.on("error", (err) => {
         if (err && err.type === "unavailable-id" && retryCount < 5) {
           const newCode = String(Math.floor(1000 + Math.random() * 9000));
@@ -1356,15 +1470,23 @@
 
     async function handleIncomingPlayerAction(action, sourceConn = null) {
       if (currentRole !== "host" || !gameState || !action) return;
-      const { kind, uid, name, teamId, teamName, guess } = action;
+      const { kind, uid, name, teamId, teamName, guess, nonce } = action;
+
       if (kind === "JOIN_PLAYER") {
         const prev = gameState.players[uid];
         const targetTeamId = prev?.teamId || (gameState.teams[0]?.id || "team_red");
-        gameState.players[uid] = { uid, name: (name || "參賽選手").slice(0, 16), teamId: targetTeamId, personalScore: prev?.personalScore || 0, joinedAt: Date.now() };
+        gameState.players[uid] = {
+          uid,
+          name: (name || "參賽選手").slice(0, 16),
+          teamId: targetTeamId,
+          personalScore: prev?.personalScore || 0,
+          joinedAt: Date.now()
+        };
         broadcastState();
         showToast(`📱 選手「${gameState.players[uid].name}」已連線加入房間！`, "success");
       } else if (kind === "SELECT_TEAM") {
-        if (gameState.players[uid] && gameState.teams.some(t => t.id === teamId)) {
+        if (!gameState.players[uid]) return;
+        if (gameState.teams.some(t => t.id === teamId)) {
           gameState.players[uid].teamId = teamId;
           broadcastState();
         }
@@ -1372,12 +1494,17 @@
         const cleanTeamName = (teamName || "").trim().slice(0, 14);
         if (!cleanTeamName) return;
         const newId = "team_" + Date.now() + "_" + Math.floor(Math.random() * 100);
-        gameState.teams.push({ id: newId, name: cleanTeamName, colorIdx: gameState.teams.length % TEAM_COLOR_PALETTE.length, score: 0 });
+        gameState.teams.push({
+          id: newId,
+          name: cleanTeamName,
+          colorIdx: gameState.teams.length % TEAM_COLOR_PALETTE.length,
+          score: 0
+        });
         if (gameState.players[uid]) gameState.players[uid].teamId = newId;
         broadcastState();
         showToast(`🚩 選手創立了新戰隊「${cleanTeamName}」！`, "info");
       } else if (kind === "BUZZ") {
-        await hostProcessBuzzAttempt(uid, name, teamId, teamName, sourceConn);
+        await hostProcessBuzzAttempt(uid, name, teamId, teamName, sourceConn, nonce || "");
       } else if (kind === "SUBMIT_GUESS") {
         await hostProcessGuessSubmission(uid, guess);
       }
@@ -1385,8 +1512,12 @@
 
     function sendActionToHost(payload) {
       const packet = { type: "PLAYER_ACTION", payload };
-      if (playerConnToHost && playerConnToHost.open) { try { playerConnToHost.send(packet); return true; } catch (_) {} }
-      if (localBC) { try { localBC.postMessage(packet); return true; } catch (_) {} }
+      if (playerConnToHost && playerConnToHost.open) {
+        try { playerConnToHost.send(packet); return true; } catch (_) {}
+      }
+      if (localBC) {
+        try { localBC.postMessage(packet); return true; } catch (_) {}
+      }
       showToast("與主舞台的連線中斷，正在嘗試重新連線...", "error");
       return false;
     }
@@ -1419,6 +1550,7 @@
         playlist: [],
         roundHistory: [],
         currentBuzzer: null,
+        acceptedBuzzToken: "",
         lockedTeams: [],
         failedPlayers: [],
         wrongAttempts: [],
@@ -1456,6 +1588,7 @@
 
     window.joinPlayerRoom = function () {
       ensureToneReady();
+
       const code = document.getElementById("input-join-code").value.trim().toUpperCase();
       const name = document.getElementById("input-player-name").value.trim();
       const retryBtn = document.getElementById("btn-retry-join");
@@ -1479,20 +1612,29 @@
         if (joinedConfirmed) return;
         joinedConfirmed = true;
         if (playerJoinTimeout) clearTimeout(playerJoinTimeout);
+
         btn.disabled = false;
         btn.innerHTML = `<i class="fa-solid fa-gamepad"></i> 連線進入房間自由分組`;
+
         document.getElementById("view-landing").classList.add("hidden");
         document.getElementById("view-host").classList.add("hidden");
         document.getElementById("view-player").classList.remove("hidden");
         document.getElementById("view-player").classList.add("flex");
         document.getElementById("leave-room-btn").classList.remove("hidden");
+
         updateHeaderNetPill("green", `🟢 已連線房號: ${code}`);
         sendActionToHost({ kind: "JOIN_PLAYER", uid: myClientUid, name: localPlayerName });
         showToast(`🎉 歡迎登台，${localPlayerName}！請自由選擇或創立隊伍！`, "success");
       };
 
-      window.__tempJoinCallback = (stateObj) => { if (stateObj && String(stateObj.roomCode) === code) onConnectedSuccess(); };
-      if (localBC) { try { localBC.postMessage({ type: "PLAYER_ACTION", payload: { kind: "JOIN_PLAYER", uid: myClientUid, name: localPlayerName } }); } catch (_) {} }
+      window.__tempJoinCallback = (stateObj) => {
+        if (stateObj && String(stateObj.roomCode) === code) onConnectedSuccess();
+      };
+      if (localBC) {
+        try {
+          localBC.postMessage({ type: "PLAYER_ACTION", payload: { kind: "JOIN_PLAYER", uid: myClientUid, name: localPlayerName } });
+        } catch (_) {}
+      }
 
       if (typeof Peer !== "undefined") {
         if (peerInstance) { try { peerInstance.destroy(); } catch (_) {} }
@@ -1507,6 +1649,7 @@
           });
           conn.on("close", () => updateHeaderNetPill("red", `連線中斷 (房號: ${code})`));
         });
+
         peerInstance.on("error", () => {
           if (!joinedConfirmed) {
             if (playerJoinTimeout) clearTimeout(playerJoinTimeout);
@@ -1536,12 +1679,15 @@
     function resetToLanding() {
       stopAllStageAudio();
       clearAnswerCountdown();
+      clearBuzzRecoveryTimer();
+
       if (peerInstance) { try { peerInstance.destroy(); } catch (_) {} peerInstance = null; }
       hostConnections.clear();
       playerConnToHost = null;
       if (localBC) { try { localBC.close(); } catch (_) {} localBC = null; }
 
       currentRole = null; currentRoomCode = null; gameState = null; latestSyncedView = null;
+
       document.getElementById("view-host").classList.add("hidden"); document.getElementById("view-host").classList.remove("flex");
       document.getElementById("view-player").classList.add("hidden"); document.getElementById("view-player").classList.remove("flex");
       document.getElementById("net-status-pill").classList.add("hidden"); document.getElementById("net-status-pill").classList.remove("flex");
@@ -1813,6 +1959,12 @@
 
       await collectFromPool(combinedPool, ignorePlayedHistory);
 
+      let usedHistoryFallback = false;
+      if (accepted.length < targetCount && !ignorePlayedHistory) {
+        usedHistoryFallback = true;
+        await collectFromPool(combinedPool, true);
+      }
+
       if (labelEl) labelEl.textContent = `✅ 完成！已成功驗證 ${accepted.length} 首 100% 真實原唱歌曲！`;
       if (pctEl) pctEl.textContent = "100%";
       if (barEl) barEl.style.width = "100%";
@@ -1826,6 +1978,10 @@
           ? `✅ 已就緒：${ytCount} 首 YT 副歌精準音源（含 ${directCount} 首官方原唱備援）`
           : `✅ 已通過嚴格原唱驗證（${accepted.length} 首官方原唱音源就緒）`;
         badge.className = "px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold";
+      }
+
+      if (usedHistoryFallback) {
+        showToast("已出過的曲庫接近用完，已自動補齊部分歷史曲目；可點「重置歌單與賽局」清空紀錄。", "info");
       }
 
       return accepted;
@@ -2429,12 +2585,15 @@ ${excludeList ? `注意：以下曲目已出現過，請務必避開、不要重
             const key = getSongDedupKey(s);
             if (!activeCandidates.some(v => getSongDedupKey(v) === key) && !playedSongHistory.has(key)) activeCandidates.push(s);
           }
+          if (activeCandidates.length < selectedRounds) {
+            for (const s of extra) {
+              if (activeCandidates.length >= selectedRounds) break;
+              if (!activeCandidates.some(v => getSongDedupKey(v) === getSongDedupKey(s))) activeCandidates.push(s);
+            }
+          }
         }
 
-        if (activeCandidates.length < selectedRounds) {
-          showToast(`目前未出過的新歌僅有 ${activeCandidates.length} 首，可按「重置歌單與賽局」清空紀錄或調整題數。`, "info");
-          if (activeCandidates.length === 0) return;
-        }
+        if (activeCandidates.length === 0) { showToast("無法連線至音樂曲庫，請檢查網路連線後重試", "error"); return; }
 
         const chosenPlaylist = activeCandidates.slice(0, selectedRounds);
         verifiedPlaylist = chosenPlaylist;
@@ -2456,6 +2615,7 @@ ${excludeList ? `注意：以下曲目已出現過，請務必避開、不要重
         gameState.currentRound = 0;
         gameState.roundState = "ready";
         gameState.currentBuzzer = null;
+        gameState.acceptedBuzzToken = "";
         gameState.lockedTeams = [];
         gameState.failedPlayers = [];
         gameState.wrongAttempts = [];
@@ -2475,7 +2635,7 @@ ${excludeList ? `注意：以下曲目已出現過，請務必避開、不要重
         "重置歌單與賽局",
         "確定要清除「已出歌紀錄」、將所有隊伍分數歸零，並讓歌曲與比賽重新開始嗎？",
         async () => {
-          stopAllStageAudio(); clearAnswerCountdown(); setBlindShieldClosed(true);
+          stopAllStageAudio(); clearAnswerCountdown(); clearBuzzRecoveryTimer(); setBlindShieldClosed(true);
           playedSongHistory.clear(); updatePlayedHistoryBadge();
           document.getElementById("audio-progress-bar").style.width = "0%";
           document.getElementById("audio-timer-text").textContent = `0.0s / ${selectedDuration}.0s`;
@@ -2484,7 +2644,7 @@ ${excludeList ? `注意：以下曲目已出現過，請務必避開、不要重
           gameState.teams = gameState.teams.map(t => ({ ...t, score: 0 }));
           Object.keys(gameState.players).forEach(uid => { gameState.players[uid].personalScore = 0; });
           gameState.roundHistory = []; gameState.currentRound = 0; gameState.roundState = "ready";
-          gameState.currentBuzzer = null; gameState.lockedTeams = []; gameState.failedPlayers = [];
+          gameState.currentBuzzer = null; gameState.acceptedBuzzToken = ""; gameState.lockedTeams = []; gameState.failedPlayers = [];
           gameState.wrongAttempts = []; gameState.lastResult = null;
 
           const shuffledSeeds = [...VERIFIED_CANDIDATE_POOL].sort(() => Math.random() - 0.5);
@@ -2496,7 +2656,14 @@ ${excludeList ? `注意：以下曲目已出現過，請務必避開、不要重
       );
     };
 
-    window.hostOpenBuzzerNow = function () { if (!gameState) return; stopAllStageAudio(); gameState.roundState = "buzz_open"; gameState.currentBuzzer = null; broadcastState(); };
+    window.hostOpenBuzzerNow = function () {
+      if (!gameState) return;
+      stopAllStageAudio();
+      gameState.roundState = "buzz_open";
+      gameState.currentBuzzer = null;
+      gameState.acceptedBuzzToken = "";
+      broadcastState();
+    };
 
     function isParticipantLockedOut(stateObj, uid, teamId) {
       if ((stateObj.failedPlayers || []).includes(uid)) return true;
@@ -2505,30 +2672,80 @@ ${excludeList ? `注意：以下曲目已出現過，請務必避開、不要重
       return effectiveTeamCount > 1 && teamId && (stateObj.lockedTeams || []).includes(teamId);
     }
 
-    async function hostProcessBuzzAttempt(actorUid, actorName, actorTeamId, actorTeamName, sourceConn = null) {
+    async function hostProcessBuzzAttempt(actorUid, actorName, actorTeamId, actorTeamName, sourceConn = null, nonce = "") {
       if (!gameState || gameState.roundState !== "buzz_open" || gameState.currentBuzzer) {
         if (sourceConn && sourceConn.open) { try { sourceConn.send({ type: "TOAST_NOTICE", message: "慢了一步！已被其他隊伍搶先按鈴！", level: "info" }); } catch (_) {} }
         return;
       }
+
+      const roundToken = `${gameState.currentRound}_${(gameState.wrongAttempts || []).length}`;
+      if (gameState.acceptedBuzzToken === roundToken) return;
+
       const playerRecord = gameState.players[actorUid];
       const resolvedTeamId = actorTeamId || playerRecord?.teamId || gameState.teams[0]?.id || "";
       const teamObj = gameState.teams.find(t => t.id === resolvedTeamId);
       const resolvedTeamName = teamObj ? teamObj.name : (actorTeamName || "參賽戰隊");
       const resolvedName = playerRecord?.name || actorName || "選手";
+
       if (isParticipantLockedOut(gameState, actorUid, resolvedTeamId)) {
         if (sourceConn && sourceConn.open) { try { sourceConn.send({ type: "TOAST_NOTICE", message: "本題貴隊已答錯鎖定，請由其他隊伍補答！", level: "error" }); } catch (_) {} }
         return;
       }
+
+      gameState.acceptedBuzzToken = roundToken;
       gameState.roundState = "answering";
-      gameState.currentBuzzer = { uid: actorUid, name: resolvedName, teamId: resolvedTeamId, teamName: resolvedTeamName, buzzedAt: Date.now(), deadlineAt: Date.now() + 22000 };
+      gameState.currentBuzzer = {
+        uid: actorUid,
+        name: resolvedName,
+        teamId: resolvedTeamId,
+        teamName: resolvedTeamName,
+        nonce: nonce || "",
+        buzzedAt: Date.now(),
+        deadlineAt: Date.now() + 22000
+      };
       broadcastState();
     }
 
     window.playerPressBuzzer = function () {
-      if (!latestSyncedView) return;
+      const now = Date.now();
+      if (now - lastBuzzSentAt < 320) return; // 320ms 內防連點重複送出
+      lastBuzzSentAt = now;
+
+      const buzzBtn = document.getElementById("player-big-buzzer-btn");
+      if (buzzBtn) buzzBtn.disabled = true;
+
+      if (!latestSyncedView || latestSyncedView.roundState !== "buzz_open") {
+        if (buzzBtn) buzzBtn.disabled = false;
+        return;
+      }
+
       const me = latestSyncedView.players?.[myClientUid];
       const team = (latestSyncedView.teams || []).find(t => t.id === me?.teamId);
-      sendActionToHost({ kind: "BUZZ", uid: myClientUid, name: me?.name || localPlayerName, teamId: me?.teamId || "", teamName: team ? team.name : "自由戰隊" });
+      const nonce = `${latestSyncedView.currentRound}_${myClientUid}_${now}`;
+      lastBuzzNonce = nonce;
+
+      const sent = sendActionToHost({
+        kind: "BUZZ",
+        nonce,
+        uid: myClientUid,
+        name: me?.name || localPlayerName,
+        teamId: me?.teamId || "",
+        teamName: team ? team.name : "自由戰隊"
+      });
+
+      if (!sent) {
+        if (buzzBtn) buzzBtn.disabled = false;
+        return;
+      }
+
+      // 保底：若 1.5 秒內未收到主舞台關門或狀態同步，解鎖讓玩家可重試
+      clearBuzzRecoveryTimer();
+      buzzRecoveryTimer = setTimeout(() => {
+        const btn = document.getElementById("player-big-buzzer-btn");
+        const stillOpen = latestSyncedView?.roundState === "buzz_open" && !latestSyncedView?.currentBuzzer;
+        const locked = isParticipantLockedOut(latestSyncedView || {}, myClientUid, me?.teamId);
+        if (btn && stillOpen && !locked) btn.disabled = false;
+      }, 1500);
     };
 
     async function hostProcessGuessSubmission(actorUid, rawGuess) {
@@ -2548,7 +2765,7 @@ ${excludeList ? `注意：以下曲目已出現過，請務必避開、不要重
         gameState.teams = gameState.teams.map(t => t.id === buzzer.teamId ? { ...t, score: (Number(t.score) || 0) + 1 } : t);
         if (gameState.players[buzzer.uid]) gameState.players[buzzer.uid].personalScore = (Number(gameState.players[buzzer.uid].personalScore) || 0) + 1;
         gameState.roundHistory.push({ round: curRound + 1, title: song.title, artist: artistDisplay, winnerTeam: buzzer.teamName, winnerPlayer: buzzer.name });
-        gameState.roundState = "revealed"; gameState.currentBuzzer = null;
+        gameState.roundState = "revealed"; gameState.currentBuzzer = null; gameState.acceptedBuzzToken = "";
         gameState.lastResult = { type: "correct", playerName: buzzer.name, teamId: buzzer.teamId, teamName: buzzer.teamName, guess, correctTitle: song.title, correctArtist: artistDisplay, timestamp: Date.now() };
         broadcastState();
       } else {
@@ -2562,12 +2779,12 @@ ${excludeList ? `注意：以下曲目已出現過，請務必避開、不要重
           : gameState.teams.some(t => !gameState.lockedTeams.includes(t.id));
 
         if (hasRemainingRebounder) {
-          gameState.roundState = "buzz_open"; gameState.currentBuzzer = null;
+          gameState.roundState = "buzz_open"; gameState.currentBuzzer = null; gameState.acceptedBuzzToken = "";
           gameState.lastResult = { type: "wrong", playerName: buzzer.name, teamId: buzzer.teamId, teamName: buzzer.teamName, guess, timestamp: Date.now() };
           broadcastState();
         } else {
           gameState.roundHistory.push({ round: curRound + 1, title: song.title, artist: artistDisplay, winnerTeam: "全員答錯", winnerPlayer: "" });
-          gameState.roundState = "revealed"; gameState.currentBuzzer = null;
+          gameState.roundState = "revealed"; gameState.currentBuzzer = null; gameState.acceptedBuzzToken = "";
           gameState.lastResult = { type: "all_wrong", playerName: buzzer.name, teamName: buzzer.teamName, guess, correctTitle: song.title, correctArtist: artistDisplay, timestamp: Date.now() };
           broadcastState();
         }
@@ -2591,7 +2808,7 @@ ${excludeList ? `注意：以下曲目已出現過，請務必避開、不要重
       if (bz.teamId && !gameState.lockedTeams.includes(bz.teamId)) gameState.lockedTeams.push(bz.teamId);
       if (!gameState.failedPlayers.includes(bz.uid)) gameState.failedPlayers.push(bz.uid);
       gameState.wrongAttempts.push({ playerName: bz.name, teamName: bz.teamName, guess: "(逾時未作答)" });
-      gameState.roundState = "buzz_open"; gameState.currentBuzzer = null;
+      gameState.roundState = "buzz_open"; gameState.currentBuzzer = null; gameState.acceptedBuzzToken = "";
       gameState.lastResult = { type: "wrong", playerName: bz.name, teamName: bz.teamName, guess: "(逾時未作答)", timestamp: Date.now() };
       broadcastState();
     };
@@ -2604,7 +2821,7 @@ ${excludeList ? `注意：以下曲目已出現過，請務必避開、不要重
       if (!song) return;
       const artistDisplay = song.artistZh || song.artist || song.artistEn || "";
       gameState.roundHistory.push({ round: curRound + 1, title: song.title, artist: artistDisplay, winnerTeam: "主持人揭曉", winnerPlayer: "" });
-      gameState.roundState = "revealed"; gameState.currentBuzzer = null;
+      gameState.roundState = "revealed"; gameState.currentBuzzer = null; gameState.acceptedBuzzToken = "";
       gameState.lastResult = { type: "reveal", correctTitle: song.title, correctArtist: artistDisplay, timestamp: Date.now() };
       broadcastState();
     };
@@ -2614,11 +2831,11 @@ ${excludeList ? `注意：以下曲目已出現過，請務必避開、不要重
       stopAllStageAudio(); setBlindShieldClosed(true);
       const nextIdx = (Number(gameState.currentRound) || 0) + 1;
       const total = Number(gameState.totalRounds) || 5;
-      if (nextIdx >= total) { gameState.status = "finished"; gameState.currentBuzzer = null; }
+      if (nextIdx >= total) { gameState.status = "finished"; gameState.currentBuzzer = null; gameState.acceptedBuzzToken = ""; }
       else {
         document.getElementById("audio-progress-bar").style.width = "0%";
         document.getElementById("audio-timer-text").textContent = `0.0s / ${gameState.playDuration}.0s`;
-        gameState.currentRound = nextIdx; gameState.roundState = "ready"; gameState.currentBuzzer = null;
+        gameState.currentRound = nextIdx; gameState.roundState = "ready"; gameState.currentBuzzer = null; gameState.acceptedBuzzToken = "";
         gameState.lockedTeams = []; gameState.failedPlayers = []; gameState.wrongAttempts = []; gameState.lastResult = null;
       }
       broadcastState();
@@ -2631,7 +2848,7 @@ ${excludeList ? `注意：以下曲目已出現過，請務必避開、不要重
       gameState.teams = gameState.teams.map(t => ({ ...t, score: 0 }));
       Object.keys(gameState.players).forEach(uid => { gameState.players[uid].personalScore = 0; });
       gameState.roundHistory = []; gameState.currentRound = 0; gameState.roundState = "ready";
-      gameState.currentBuzzer = null; gameState.lockedTeams = []; gameState.failedPlayers = [];
+      gameState.currentBuzzer = null; gameState.acceptedBuzzToken = ""; gameState.lockedTeams = []; gameState.failedPlayers = [];
       gameState.wrongAttempts = []; gameState.lastResult = null;
 
       const freshSeeds = [...VERIFIED_CANDIDATE_POOL].filter(s => !playedSongHistory.has(getSongDedupKey(s))).sort(() => Math.random() - 0.5);
@@ -2729,7 +2946,7 @@ ${excludeList ? `注意：以下曲目已出現過，請務必避開、不要重
       if (!gameState) return;
       const roster = getVirtualSimRoster(gameState);
       const actor = roster.find(r => r.uid === activeSimVirtualUid) || roster[0];
-      if (actor) await hostProcessBuzzAttempt(actor.uid, actor.name, actor.teamId, actor.teamName);
+      if (actor) await hostProcessBuzzAttempt(actor.uid, actor.name, actor.teamId, actor.teamName, null, `sim_${Date.now()}`);
     };
     window.simSubmitGuess = async function () {
       const input = document.getElementById("sim-guess-input");
@@ -2833,13 +3050,14 @@ ${excludeList ? `注意：以下曲目已出現過，請務必避開、不要重
       const sig = `${data.status}_${data.currentRound}_${data.roundState}_${data.currentBuzzer?.uid || ""}_${data.lastResult?.timestamp || ""}`;
       if (sig !== lastEventSignature) {
         lastEventSignature = sig;
-        if (data.roundState === "answering" && data.currentBuzzer) { playStageSFX("buzz"); if (currentRole === "host") stopAllStageAudio(); startAnswerCountdown(data.currentBuzzer.deadlineAt); }
+        if (data.roundState === "answering" && data.currentBuzzer) { clearBuzzRecoveryTimer(); playStageSFX("buzz"); if (currentRole === "host") stopAllStageAudio(); startAnswerCountdown(data.currentBuzzer.deadlineAt); }
         else clearAnswerCountdown();
         if (data.roundState === "buzz_open") {
           if (prev && prev.roundState === "answering" && data.lastResult?.type === "wrong") { playStageSFX("wrong"); triggerWrongScreenFlash(); }
           else if (prev && prev.roundState !== "buzz_open") playStageSFX("open");
         }
         if (data.roundState === "revealed") {
+          clearBuzzRecoveryTimer();
           if (data.lastResult?.type === "correct") { playStageSFX("correct"); launchVictoryConfetti(); }
           else if (data.lastResult?.type === "all_wrong") { playStageSFX("wrong"); triggerWrongScreenFlash(); }
           if (currentRole === "host") { stopAllStageAudio(); setBlindShieldClosed(false, curSong); }
