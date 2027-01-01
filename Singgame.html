@@ -1122,20 +1122,13 @@
         updateYtKeyStatusUI("active", "✅ 已載入儲存之 YouTube 金鑰");
       }
 
-      // iPhone 搶答區阻擋雙指縮放與雙擊放大
+      // iPhone 搶答區阻擋雙指縮放與雙擊放大（不攔截搶答鈕的 touchstart，避免吃掉點擊）
       document.addEventListener("gesturestart", (e) => {
         if (currentRole === "player") e.preventDefault();
       }, { passive: false });
       document.addEventListener("dblclick", (e) => {
         if (e.target?.closest(".touch-lock-zone") || e.target?.closest(".buzzer-btn")) e.preventDefault();
       }, { passive: false });
-
-      const buzzBtn = document.getElementById("player-big-buzzer-btn");
-      if (buzzBtn) {
-        buzzBtn.addEventListener("touchstart", (e) => {
-          e.preventDefault();
-        }, { passive: false });
-      }
 
       const params = new URLSearchParams(window.location.search);
       const urlRoom = (params.get("room") || "").trim().toUpperCase();
@@ -2030,13 +2023,44 @@
       throw detailErr;
     }
 
-    async function fetchAiCandidateBatch(theme, count, excludeKeys) {
+    window.generateOrRefreshPlaylist = async function () {
+      const themeInput = document.getElementById("gemini-theme-input");
+      const theme = themeInput.value.trim() || "華語KTV必點經典金曲";
+      const btn = document.getElementById("btn-gemini-generate");
+      const badge = document.getElementById("playlist-status-badge");
       const activeGemKey = getActiveGeminiKey();
-      if (!activeGemKey) return [];
 
-      const excludeList = Array.from(excludeKeys).slice(-60).join("、");
-      const systemPrompt = `你是一位專業的電視歌唱猜歌大賽音樂總監。請根據使用者指定的主題挑選耳熟能詳、在 Apple Music / iTunes 與 YouTube 皆有正式發行的知名原唱金曲。
-${excludeList ? `注意：以下曲目已出現過，請務必避開、不要重複：${excludeList}。` : ""}
+      btn.disabled = true;
+      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> 正在排除上一輪曲目並驗證原唱...`;
+      badge.textContent = "正在驗證真實原唱音源...";
+      badge.className = "px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-bold";
+
+      try {
+        const targetCount = Math.max(selectedRounds, 6);
+        const recentTitles = Array.from(playedSongHistory).slice(-30).join("、");
+
+        if (!activeGemKey) {
+          const keywords = theme.split(/[\s,、()（）]+/).filter(Boolean);
+          const matchedPool = VERIFIED_CANDIDATE_POOL.filter(s =>
+            keywords.some(kw => s.artistZh.includes(kw) || s.title.includes(kw) || s.artistEn.toLowerCase().includes(kw.toLowerCase()))
+          );
+          const restPool = VERIFIED_CANDIDATE_POOL.filter(s => !matchedPool.includes(s)).sort(() => Math.random() - 0.5);
+          const freshPool = [...matchedPool.sort(() => Math.random() - 0.5), ...restPool].filter(s => !playedSongHistory.has(getSongDedupKey(s)));
+          const seedList = freshPool.length >= targetCount ? freshPool : [...freshPool, ...restPool];
+
+          const built = await buildVerifiedTournamentPlaylist(seedList, Math.max(targetCount, 8), theme);
+          if (built.length > 0) {
+            verifiedPlaylist = built;
+            if (gameState) { gameState.themeTitle = theme; gameState.playlist = verifiedPlaylist; broadcastState(); }
+            renderSpoilerDrawer();
+            showToast(`🎵 已排除已出曲目並驗證 ${verifiedPlaylist.length} 首新原唱！`, "success");
+          }
+          return;
+        }
+
+        const candidateCount = Math.min(30, targetCount + 8);
+        const systemPrompt = `你是一位專業的電視歌唱猜歌大賽音樂總監。請根據使用者指定的主題挑選耳熟能詳、在 Apple Music / iTunes 與 YouTube 皆有正式發行的知名原唱金曲。
+${recentTitles ? `注意：以下曲目已於先前輪次出現過，請務必避開、不要重複：${recentTitles}。` : ""}
 請務必為每首歌提供完整的「中文歌手名 (artistZh)」與「國際曲庫英文/拼音藝名 (artistEn)」。
 欄位說明：
 - title: 官方標準歌名（不含括號附註）
@@ -2046,108 +2070,57 @@ ${excludeList ? `注意：以下曲目已出現過，請務必避開、不要重
 - chorusStartSec: 完整版歌曲副歌起始秒數（45 到 95 之間的整數）
 - previewOffsetSec: 30 秒官方試聽檔內建議切入秒數（0 到 14 之間的整數）`;
 
-      const payload = {
-        contents: [{ parts: [{ text: `比賽主題：「${theme}」。請一次回傳 ${count} 首不重複的代表性原唱候選曲目 JSON。` }] }],
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        generationConfig: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: "ARRAY",
-            items: {
-              type: "OBJECT",
-              properties: {
-                title: { type: "STRING" },
-                acceptedTitles: { type: "ARRAY", items: { type: "STRING" } },
-                artistZh: { type: "STRING" },
-                artistEn: { type: "STRING" },
-                chorusStartSec: { type: "INTEGER" },
-                previewOffsetSec: { type: "INTEGER" }
-              },
-              required: ["title", "acceptedTitles", "artistZh", "artistEn", "chorusStartSec", "previewOffsetSec"]
+        const payload = {
+          contents: [{ parts: [{ text: `比賽主題：「${theme}」。請一次回傳 ${candidateCount} 首不重複的代表性原唱候選曲目 JSON。` }] }],
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: "ARRAY",
+              items: {
+                type: "OBJECT",
+                properties: {
+                  title: { type: "STRING" },
+                  acceptedTitles: { type: "ARRAY", items: { type: "STRING" } },
+                  artistZh: { type: "STRING" },
+                  artistEn: { type: "STRING" },
+                  chorusStartSec: { type: "INTEGER" },
+                  previewOffsetSec: { type: "INTEGER" }
+                },
+                required: ["title", "acceptedTitles", "artistZh", "artistEn", "chorusStartSec", "previewOffsetSec"]
+              }
             }
           }
-        }
-      };
+        };
 
-      const result = await callGeminiApi(payload, activeGemKey);
-      const rawJson = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!rawJson) return [];
-      const parsed = JSON.parse(rawJson);
-      return Array.isArray(parsed) ? parsed : [];
-    }
+        const result = await callGeminiApi(payload, activeGemKey);
+        const rawJson = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!rawJson) throw new Error("Empty Gemini JSON");
 
-    window.generateOrRefreshPlaylist = async function () {
-      const themeInput = document.getElementById("gemini-theme-input");
-      const theme = themeInput.value.trim() || "華語KTV必點經典金曲";
-      const btn = document.getElementById("btn-gemini-generate");
-      const badge = document.getElementById("playlist-status-badge");
-      const activeGemKey = getActiveGeminiKey();
+        const aiCandidates = JSON.parse(rawJson);
+        const newlyVerified = await buildVerifiedTournamentPlaylist(aiCandidates, Math.max(targetCount, 8), theme);
 
-      btn.disabled = true;
-      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> 正在分批補抓並驗證原唱...`;
-      badge.textContent = "正在驗證真實原唱音源...";
-      badge.className = "px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-bold";
-
-      try {
-        const targetCount = Math.max(selectedRounds, 6);
-        const desiredListSize = Math.max(targetCount, 8);
-
-        if (!activeGemKey) {
-          const keywords = theme.split(/[\s,、()（）]+/).filter(Boolean);
-          const matchedPool = VERIFIED_CANDIDATE_POOL.filter(s =>
-            keywords.some(kw => s.artistZh.includes(kw) || s.title.includes(kw) || s.artistEn.toLowerCase().includes(kw.toLowerCase()))
-          );
-          const restPool = VERIFIED_CANDIDATE_POOL.filter(s => !matchedPool.includes(s)).sort(() => Math.random() - 0.5);
-          const seedList = [...matchedPool.sort(() => Math.random() - 0.5), ...restPool];
-          const built = await buildVerifiedTournamentPlaylist(seedList, desiredListSize, theme);
-          if (built.length > 0) {
-            verifiedPlaylist = built;
-            if (gameState) { gameState.themeTitle = theme; gameState.playlist = verifiedPlaylist; broadcastState(); }
-            renderSpoilerDrawer();
-            showToast(`🎵 已驗證 ${verifiedPlaylist.length} 首原唱金曲。`, "success");
-          }
-          return;
-        }
-
-        const collected = [];
-        const seenKeys = new Set(playedSongHistory);
-        const maxBatches = 3;
-
-        for (let batch = 0; batch < maxBatches && collected.length < desiredListSize; batch++) {
-          const needMore = desiredListSize - collected.length;
-          const askCount = Math.min(30, needMore + 10);
-          btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> 第 ${batch + 1}/${maxBatches} 批補抓候選曲中...`;
-
-          const aiCandidates = await fetchAiCandidateBatch(theme, askCount, seenKeys);
-          const freshCandidates = aiCandidates.filter(c => {
-            const key = getSongDedupKey(c);
-            return c?.title && !seenKeys.has(key);
-          });
-
-          const batchVerified = await buildVerifiedTournamentPlaylist(freshCandidates, needMore, theme, {
-            ignorePlayedHistory: false
-          });
-
-          for (const song of batchVerified) {
-            const key = getSongDedupKey(song);
-            if (!seenKeys.has(key)) {
-              seenKeys.add(key);
-              collected.push(song);
-              if (collected.length >= desiredListSize) break;
-            }
-          }
-        }
-
-        if (collected.length > 0) {
-          verifiedPlaylist = collected;
+        if (newlyVerified.length > 0) {
+          verifiedPlaylist = newlyVerified;
           if (gameState) { gameState.themeTitle = theme; gameState.playlist = verifiedPlaylist; broadcastState(); }
           renderSpoilerDrawer();
-          showToast(`🎉 分批補抓完成，共備妥 ${verifiedPlaylist.length} 首未出過原唱金曲！`, "success");
-        } else {
-          showToast("目前找不到更多未出過的新歌，可按「重置歌單與賽局」清空紀錄。", "info");
+          showToast(`🎉 Gemini AI 已避開上一輪曲目並驗證 ${verifiedPlaylist.length} 首新原唱！`, "success");
         }
       } catch (err) {
-        showToast(`AI 呼叫失敗（${err?.message || "未知錯誤"}）`, "error");
+        const freshFallback = [...VERIFIED_CANDIDATE_POOL]
+          .filter(s => !playedSongHistory.has(getSongDedupKey(s)))
+          .sort(() => Math.random() - 0.5);
+        const fallbackBuilt = await buildVerifiedTournamentPlaylist(
+          freshFallback.length ? freshFallback : [...VERIFIED_CANDIDATE_POOL].sort(() => Math.random() - 0.5),
+          Math.max(selectedRounds, 8),
+          theme
+        );
+        if (fallbackBuilt.length > 0) {
+          verifiedPlaylist = fallbackBuilt;
+          if (gameState) { gameState.playlist = verifiedPlaylist; broadcastState(); }
+          renderSpoilerDrawer();
+        }
+        showToast(`AI 呼叫失敗（${err?.message || "未知錯誤"}），已自動切換內建原唱金曲庫！`, "error");
       } finally {
         btn.disabled = false;
         btn.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i> 產生歌單＋驗證原唱音源`;
@@ -2712,15 +2685,24 @@ ${excludeList ? `注意：以下曲目已出現過，請務必避開、不要重
       lastBuzzSentAt = now;
 
       const buzzBtn = document.getElementById("player-big-buzzer-btn");
-      if (buzzBtn) buzzBtn.disabled = true;
-
-      if (!latestSyncedView || latestSyncedView.roundState !== "buzz_open") {
-        if (buzzBtn) buzzBtn.disabled = false;
+      if (!latestSyncedView) {
+        showToast("尚未收到主舞台狀態，請稍候或重新連線", "error");
+        return;
+      }
+      if (latestSyncedView.roundState !== "buzz_open") {
+        showToast("目前尚未開放搶答，請等紅鈴亮起", "info");
         return;
       }
 
       const me = latestSyncedView.players?.[myClientUid];
       const team = (latestSyncedView.teams || []).find(t => t.id === me?.teamId);
+      if (isParticipantLockedOut(latestSyncedView, myClientUid, me?.teamId)) {
+        if (buzzBtn) buzzBtn.disabled = true;
+        showToast("本題貴隊已答錯鎖定", "error");
+        return;
+      }
+
+      if (buzzBtn) buzzBtn.disabled = true;
       const nonce = `${latestSyncedView.currentRound}_${myClientUid}_${now}`;
       lastBuzzNonce = nonce;
 
